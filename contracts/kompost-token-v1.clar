@@ -2,9 +2,6 @@
 ;; A SIP-010 fungible token contract for rewarding community composting.
 ;; Validators (facility managers) can mint tokens to contributors.
 
-;; --- Traits and Interfaces ---
-(impl-trait 'SP3FBR2AGK5H6NO4SEMQIAAZfog61VRMMZZQVRESJ.sip-010-ft-trait.ft-trait)
-
 ;; --- Constants ---
 (define-constant CONTRACT-OWNER tx-sender)
 (define-constant TOKEN-NAME "Kompost Token")
@@ -16,6 +13,7 @@
 (define-constant ERR-VALIDATOR-EXISTS u101)
 (define-constant ERR-VALIDATOR-NOT-FOUND u102)
 (define-constant ERR-INSUFFICIENT-BALANCE u103)
+(define-constant ERR-INVALID-AMOUNT u104)
 
 ;; --- Data Variables and Maps ---
 (define-fungible-token kompost-token)
@@ -54,7 +52,7 @@
 (define-public (mint-reward (recipient principal) (amount uint))
   (begin
     (asserts! (default-to false (map-get? validators tx-sender)) (err ERR-NOT-AUTHORIZED))
-    (asserts! (> amount u0) (err ERR-INSUFFICIENT-BALANCE))
+    (asserts! (> amount u0) (err ERR-INVALID-AMOUNT))
     (var-set total-supply (+ (var-get total-supply) amount))
     (ft-mint? kompost-token amount recipient)
   )
@@ -64,18 +62,17 @@
 (define-public (burn (amount uint) (owner principal))
   (begin
     (asserts! (is-eq tx-sender owner) (err ERR-NOT-AUTHORIZED))
-    (asserts! (> amount u0) (err ERR-INSUFFICIENT-BALANCE))
+    (asserts! (> amount u0) (err ERR-INVALID-AMOUNT))
     (var-set total-supply (- (var-get total-supply) amount))
     (ft-burn? kompost-token amount owner)
   )
 )
 
-;; --- SIP-010 Trait Implementation ---
-
+;; Transfer tokens from sender to recipient
 (define-public (transfer (amount uint) (sender principal) (recipient principal) (memo (optional (buff 34))))
   (begin
     (asserts! (is-eq tx-sender sender) (err ERR-NOT-AUTHORIZED))
-    (asserts! (> amount u0) (err ERR-INSUFFICIENT-BALANCE))
+    (asserts! (> amount u0) (err ERR-INVALID-AMOUNT))
     (match (ft-transfer? kompost-token amount sender recipient)
       response (begin
         (print {
@@ -91,6 +88,8 @@
     )
   )
 )
+
+;; --- Read-Only Functions ---
 
 (define-read-only (get-name)
   (ok TOKEN-NAME)
@@ -115,8 +114,6 @@
 (define-read-only (get-token-uri)
   (ok (var-get token-uri))
 )
-
-;; --- Custom Read-Only Functions ---
 
 (define-read-only (is-validator (who principal))
   (default-to false (map-get? validators who))
